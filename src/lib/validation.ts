@@ -113,3 +113,20 @@ export function formValues(formData: FormData): Record<string, string> {
   for (const [k, v] of formData.entries()) if (typeof v === "string") out[k] = v;
   return out;
 }
+
+/** "GROUP" in a form means the group cash pot; the service layer uses null for it. */
+export const settlementPaymentSchema = z
+  .object({
+    senderId: z.string().min(1),
+    receiverId: z.string().min(1),
+    amount: positiveAmount,
+    method: z.enum(["CASH", "BANK_TRANSFER", "OTHER"]),
+    date: isoDate,
+    reference: optionalText(120),
+    idempotencyKey,
+  })
+  .refine((p) => !(p.senderId === "GROUP" && p.receiverId === "GROUP"), { path: ["receiverId"], message: "Choose who is paying or receiving" });
+
+export const finalizeSchema = z.object({
+  reviewed: z.literal("1", { error: "Tick the box to confirm you reviewed the preview" }),
+});

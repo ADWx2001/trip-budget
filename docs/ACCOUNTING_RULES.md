@@ -53,3 +53,12 @@ Finalization is blocked, with a reconciliation error, when the equation fails.
    needs confirmation; history is never rewritten; finalized settlements keep a rules snapshot.
 
 (Phase 1 implements the schema and these definitions; the calculation service ships in Phases 3-6.)
+
+## Settlement
+- Net balance per participant = contributions + personal expenses paid - equal share of effective shared expenses; sum of nets = group cash.
+- Transfers: debtors pay creditors directly (largest first, ties by id); remaining creditors are paid from the group cash pot; remaining
+  debtors pay into the pot. A negative group cash (shortfall) means participants owe money into the pot.
+- Finalization requires: reviewed preview with unchanged figures, reconciliation OK, status PREVIEW. It snapshots balances and rules and
+  sets the trip COMPLETED (locks financial writes). Reopen needs a reason and is refused once any settlement payment exists.
+- Settlement payments: payer must owe, receiver must be owed, amount <= remaining, the pot cannot pay more than it holds; idempotent per key.
+- Lifecycle: DRAFT -> PREVIEW -> FINALIZED -> SETTLED (automatic when everyone is square and the pot is empty).

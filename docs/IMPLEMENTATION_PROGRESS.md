@@ -78,3 +78,29 @@ refund form labels pointed at the wrong input; Windows blocks port 3200 (e2e use
   Origin checks by default).
 - `sslmode=require` warning from `pg`: set `sslmode=verify-full` in the Neon URLs.
 - E2E needs `E2E_EMAIL`/`E2E_PASSWORD` for a dev organizer and leaves its test trips in the dev database.
+
+## Phase 5 - Dashboard (done)
+- `src/lib/finance/dashboard.ts` (category totals from effective, post-refund amounts; clamped percent), `src/lib/services/dashboard.ts`
+  (loads ledger + settlement plan + recent activity), `src/components/dashboard-charts.tsx` (Recharts; numbers only draw geometry,
+  every label/tooltip is the server-formatted exact string), dashboard page replaces the old overview.
+- Shows: collection progress, budget utilization, group cash, reconciliation, owed-to / owed-by (settlement balance), category donut + list,
+  money overview bars, recent transactions (payments, expenses, refunds; reversed struck through), outstanding payments, participant payment status.
+- No DB changes.
+
+## Phase 6 - Settlement (done)
+- Engine `src/lib/finance/settlement.ts` (pure): per-participant net, greedy deterministic transfers, the group cash pot as a null endpoint
+  (pot pays surplus creditors; debtors pay shortfall into the pot), progress tracking, preview fingerprint.
+- Service `src/lib/services/settlement.ts`: start (DRAFT) -> refresh preview (PREVIEW, stores fingerprint) -> finalize (SERIALIZABLE tx: recompute,
+  reconciliation check, fingerprint check, atomic claim, snapshot rows + rulesSnapshot, trip -> COMPLETED) -> payments (idempotent, validated,
+  auto SETTLED) ; reopen only with a reason and only before any settlement payment (snapshot copied to audit log, trip back to ACTIVE).
+- UI: `/trips/[tripId]/settlement` (preview, reconciliation banner, finalize with review checkbox, transfer cards with pay forms, progress, history/audit).
+- No schema change (tables from the initial migration).
+
+**Verified (actually run)**: `tsc`, `eslint`, `next build` clean; Vitest 68/68 (14 settlement unit tests incl. spec example, shortfall, overpayment,
+rounding, 300 randomized trips checking transfers reproduce balances and pot outflow = group cash; 9 settlement integration tests: lifecycle,
+debtor/shortfall, forced reconciliation failure rolls back, stale preview refused, concurrent finalize = exactly one, reopen rules, authorization).
+Browser (Chrome, dev DB): dashboard charts and figures; start -> preview -> finalize refused without the review tick -> finalized (trip COMPLETED,
+figures 36,000 / 24,000) -> recorded a 6,000 payment (pot 18,000, 25%, Nimal SETTLED).
+
+**Known gaps**: Playwright scenarios for settlement are not written yet (covered by integration tests + manual browser pass); settlement payments
+are not yet shown on the participant detail page; main/preview Neon branches still need the migration at deploy time.
