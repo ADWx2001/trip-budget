@@ -1,6 +1,6 @@
 # Implementation Progress
 
-## Phase 1: Foundation - complete except browser login check
+## Phase 1: Foundation - complete
 
 **Created**: Next.js 16 app (App Router, strict TS, Tailwind 4); `prisma/schema.prisma` (all required
 models + `Session`, `LoginAttempt`); `prisma.config.ts`; `src/lib/db.ts` (lazy pooled client);
@@ -25,8 +25,11 @@ consistency, and one open settlement per trip). It is NOT yet applied to `main` 
 lockout, unique email, hash verify, and the DB rejecting a zero contribution. Route guard checked on a
 running dev server: `/trips` and `/settings` redirect to `/login` without a session; `/login` returns 200.
 
+**Browser login verified** (Chrome, local dev server): unauthenticated /trips redirects to /login; wrong password shows the generic error; correct credentials land on /trips; Sign out returns to /login and /trips is blocked again.
+
 **Not done / known issues**
-- Full sign-in through the browser form (server action + cookie) has not been exercised yet.
+- Dev overlay shows a hydration warning on /login (attributes on <html>, likely a browser extension); not reproduced as an app bug yet.
+- pg warns that sslmode=require is treated as erify-full; set sslmode=verify-full explicitly in the URLs.
 - Migration still to be applied to `main`/`preview` at deploy time (`npm run db:deploy`).
 - The dev organizer is `organizer@tripfund.local` (throwaway); create a real one before deploying.
 - shadcn/ui, Playwright config and a CSRF review remain.
