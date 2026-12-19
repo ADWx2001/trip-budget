@@ -1,0 +1,339 @@
+// TripFund database schema.
+//
+// Money columns are NUMERIC(14,2) and surface in code as Prisma.Decimal.
+// Financial rows are never physically deleted: they move to REVERSED status
+// and stay visible in history (see docs/ACCOUNTING_RULES.md).
+//
+// The connection URL is NOT in this file: Prisma 7 reads it from
+// prisma.config.ts (direct URL for the CLI) and the runtime client receives the
+// pooled URL through a driver adapter (src/lib/db.ts).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- enums
+
+enum TripStatus {
+  PLANNING
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum PaymentMethod {
+  CASH
+  BANK_TRANSFER
+  OTHER
+}
+
+/// CONFIRMED rows count toward totals; REVERSED rows stay visible but are excluded.
+enum TransactionStatus {
+  CONFIRMED
+  REVERSED
+}
+
+enum PaymentSource {
+  /// Paid from collected group money; reduces group cash.
+  GROUP_FUND
+  /// Paid by a participant's own money; creates a settlement credit for them.
+  PERSONAL
+}
+
+enum ExpenseType {
+  SHARED
+}
+
+/// Stored explicitly so custom splits can be added later without a migration of meaning.
+enum SplitType {
+  EQUAL
+}
+
+enum AdjustmentType {
+  /// Money returned for an expense; reverses part or all of its financial effect.
+  REFUND
+  /// Signed correction of an expense or contribution amount.
+  CORRECTION
+}
+
+enum SettlementStatus {
+  DRAFT
+  PREVIEW
+  FINALIZED
+  SETTLED
+}
+
+enum SettlementParticipantStatus {
+  PENDING
+  SETTLED
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  REVERSE
+  FINALIZE
+  REOPEN
+}
+
+// ---------------------------------------------------------------- models
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  trips      Trip[]
+  sessions   Session[]
+  auditLogs  AuditLog[]
+}
+
+/// Opaque server-side session. Only the SHA-256 hash of the cookie token is stored.
+model Session {
+  id        String   @id @default(cuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+/// Failed/successful login attempts, used for DB-backed rate limiting (no Redis).
+model LoginAttempt {
+  id        String   @id @default(cuid())
+  key       String
+  success   Boolean
+  createdAt DateTime @default(now())
+
+  @@index([key, createdAt])
+}
+
+model Trip {
+  id                     String     @id @default(cuid())
+  organizerId            String
+  name                   String
+  destination            String
+  startDate              DateTime   @db.Date
+  endDate                DateTime   @db.Date
+  estimatedBudget        Decimal    @db.Decimal(14, 2)
+  currency               String     @default("LKR") @db.VarChar(3)
+  contributionPerPerson  Decimal    @db.Decimal(14, 2)
+  status                 TripStatus @default(PLANNING)
+  createdAt              DateTime   @default(now())
+  updatedAt              DateTime   @updatedAt
+
+  organizer     User                  @relation(fields: [organizerId], references: [id], onDelete: Restrict)
+  participants  Participant[]
+  contributions Contribution[]
+  categories    ExpenseCategory[]
+  expenses      Expense[]
+  adjustments   FinancialAdjustment[]
+  settlements   Settlement[]
+  auditLogs     AuditLog[]
+
+  @@index([organizerId, status])
+  @@index([startDate])
+}
+
+model Participant {
+  id        String   @id @default(cuid())
+  tripId    String
+  fullName  String
+  phone     String?
+  isActive  Boolean  @default(true)
+  joinedAt  DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trip                   Trip                    @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  contributions          Contribution[]
+  paidExpenses           Expense[]
+  settlementParticipants SettlementParticipant[]
+  paymentsSent           SettlementPayment[]     @relation("PaymentSender")
+  paymentsReceived       SettlementPayment[]     @relation("PaymentReceiver")
+
+  @@index([tripId, isActive])
+}
+
+model Contribution {
+  id                 String            @id @default(cuid())
+  tripId             String
+  participantId      String
+  amount             Decimal           @db.Decimal(14, 2)
+  method             PaymentMethod
+  paidAt             DateTime
+  reference          String?
+  description        String?
+  status             TransactionStatus @default(CONFIRMED)
+  /// Client-generated key that makes a submit safe to retry; unique per trip.
+  idempotencyKey     String
+  reversedAt         DateTime?
+  reversalReason     String?
+  createdAt          DateTime          @default(now())
+
+  trip        Trip                  @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  participant Participant           @relation(fields: [participantId], references: [id], onDelete: Restrict)
+  adjustments FinancialAdjustment[]
+
+  @@unique([tripId, idempotencyKey])
+  @@index([tripId, status])
+  @@index([participantId])
+  @@index([tripId, paidAt])
+}
+
+model ExpenseCategory {
+  id        String   @id @default(cuid())
+  tripId    String
+  name      String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  trip     Trip      @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  expenses Expense[]
+
+  @@unique([tripId, name])
+}
+
+model Expense {
+  id             String            @id @default(cuid())
+  tripId         String
+  categoryId     String
+  description    String
+  amount         Decimal           @db.Decimal(14, 2)
+  incurredAt     DateTime
+  paymentSource  PaymentSource
+  /// Required when paymentSource = PERSONAL (enforced by CHECK constraint in the migration).
+  paidById       String?
+  expenseType    ExpenseType       @default(SHARED)
+  splitType      SplitType         @default(EQUAL)
+  notes          String?
+  receiptUrl     String?
+  status         TransactionStatus @default(CONFIRMED)
+  idempotencyKey String
+  reversedAt     DateTime?
+  reversalReason String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  trip        Trip                  @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  category    ExpenseCategory       @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  paidBy      Participant?          @relation(fields: [paidById], references: [id], onDelete: Restrict)
+  adjustments FinancialAdjustment[]
+
+  @@unique([tripId, idempotencyKey])
+  @@index([tripId, status])
+  @@index([tripId, incurredAt])
+  @@index([categoryId])
+  @@index([paidById])
+}
+
+/// Explicit record of a refund or correction. Never edits the original row's amount.
+model FinancialAdjustment {
+  id             String         @id @default(cuid())
+  tripId         String
+  expenseId      String?
+  contributionId String?
+  type           AdjustmentType
+  /// Positive magnitude. For REFUND it is the amount returned; for CORRECTION it is signed.
+  amount         Decimal        @db.Decimal(14, 2)
+  reason         String
+  idempotencyKey String
+  createdAt      DateTime       @default(now())
+
+  trip         Trip          @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  expense      Expense?      @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  contribution Contribution? @relation(fields: [contributionId], references: [id], onDelete: Restrict)
+
+  @@unique([tripId, idempotencyKey])
+  @@index([tripId])
+  @@index([expenseId])
+  @@index([contributionId])
+}
+
+model Settlement {
+  id                   String           @id @default(cuid())
+  tripId               String
+  status               SettlementStatus @default(DRAFT)
+  totalExpensesSnapshot Decimal?        @db.Decimal(14, 2)
+  groupCashSnapshot    Decimal?         @db.Decimal(14, 2)
+  /// Contribution rules frozen at finalization (JSON: participant count, per-person amount, rounding).
+  rulesSnapshot        Json?
+  finalizedAt          DateTime?
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+
+  trip         Trip                    @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  participants SettlementParticipant[]
+  payments     SettlementPayment[]
+
+  @@index([tripId, status])
+}
+
+model SettlementParticipant {
+  id                      String                      @id @default(cuid())
+  settlementId            String
+  participantId           String
+  contributionSnapshot    Decimal                     @db.Decimal(14, 2)
+  personalExpenseSnapshot Decimal                     @db.Decimal(14, 2)
+  expenseShare            Decimal                     @db.Decimal(14, 2)
+  netBalance              Decimal                     @db.Decimal(14, 2)
+  status                  SettlementParticipantStatus @default(PENDING)
+
+  settlement  Settlement  @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  participant Participant @relation(fields: [participantId], references: [id], onDelete: Restrict)
+
+  @@unique([settlementId, participantId])
+  @@index([participantId])
+}
+
+model SettlementPayment {
+  id             String        @id @default(cuid())
+  settlementId   String
+  /// Null when the group cash pot pays the receiver directly.
+  senderId       String?
+  receiverId     String?
+  amount         Decimal       @db.Decimal(14, 2)
+  method         PaymentMethod
+  paidAt         DateTime
+  reference      String?
+  idempotencyKey String
+  createdAt      DateTime      @default(now())
+
+  settlement Settlement   @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  sender     Participant? @relation("PaymentSender", fields: [senderId], references: [id], onDelete: Restrict)
+  receiver   Participant? @relation("PaymentReceiver", fields: [receiverId], references: [id], onDelete: Restrict)
+
+  @@unique([settlementId, idempotencyKey])
+  @@index([settlementId])
+}
+
+model AuditLog {
+  id         String      @id @default(cuid())
+  tripId     String?
+  actorId    String?
+  entityType String
+  entityId   String
+  action     AuditAction
+  oldValue   Json?
+  newValue   Json?
+  createdAt  DateTime    @default(now())
+
+  trip  Trip? @relation(fields: [tripId], references: [id], onDelete: Restrict)
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([tripId, createdAt])
+  @@index([entityType, entityId])
+}

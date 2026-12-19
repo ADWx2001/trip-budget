@@ -2,8 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  // Off on purpose: every TripFund page is per-organizer, session-bound data, so
+  // Cache Components' prerender/Suspense requirements add friction without benefit.
+  cacheComponents: false,
   turbopack: {
     rules: {
       "*.css": {

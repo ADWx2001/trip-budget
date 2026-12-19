@@ -1,26 +1,48 @@
 {
-  "name": "tripfund",
-  "version": "0.1.0",
-  "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
-  },
-  "dependencies": {
-    "next": "16.5.3",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
-  },
-  "devDependencies": {
-    "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "eslint": "^10",
-    "eslint-config-next": "16.5.3",
-    "tailwindcss": "4.3.3",
-    "typescript": "^5"
-  }
+    "name":  "tripfund",
+    "version":  "0.1.0",
+    "private":  true,
+    "scripts":  {
+                    "dev":  "next dev",
+                    "build":  "next build",
+                    "start":  "next start",
+                    "lint":  "eslint",
+                    "postinstall":  "prisma generate",
+                    "typecheck":  "tsc --noEmit",
+                    "test":  "vitest run",
+                    "test:e2e":  "playwright test",
+                    "db:migrate":  "prisma migrate dev",
+                    "db:deploy":  "prisma migrate deploy",
+                    "organizer:create":  "tsx scripts/create-organizer.ts"
+                },
+    "dependencies":  {
+                         "@hookform/resolvers":  "^7.0.22",
+                         "@prisma/adapter-pg":  "^7.10.1",
+                         "@prisma/client":  "^7.10.1",
+                         "dotenv":  "^18.0.10",
+                         "lucide-react":  "^1.94.0",
+                         "next":  "16.5.3",
+                         "pg":  "^8.23.1",
+                         "react":  "19.3.1",
+                         "react-dom":  "19.3.1",
+                         "react-hook-form":  "^7.94.0",
+                         "recharts":  "^3.11.3",
+                         "server-only":  "^0.0.1",
+                         "zod":  "^4.6.7"
+                     },
+    "devDependencies":  {
+                            "@playwright/test":  "^1.66.1",
+                            "@tailwindcss/turbopack":  "4.3.3",
+                            "@types/node":  "^24.19.5",
+                            "@types/pg":  "^8.23.1",
+                            "@types/react":  "^19",
+                            "@types/react-dom":  "^19",
+                            "eslint":  "^10",
+                            "eslint-config-next":  "16.5.3",
+                            "prisma":  "^7.10.1",
+                            "tailwindcss":  "4.3.3",
+                            "tsx":  "^4.23.16",
+                            "typescript":  "^5",
+                            "vitest":  "^5.1.2"
+                        }
 }
