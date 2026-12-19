@@ -13,7 +13,8 @@
         "test:e2e": "playwright test",
         "db:migrate": "prisma migrate dev",
         "db:deploy": "prisma migrate deploy",
-        "organizer:create": "tsx scripts/create-organizer.ts"
+        "organizer:create": "tsx scripts/create-organizer.ts",
+        "organizer:reset": "tsx scripts/reset-organizer-password.ts"
     },
     "dependencies": {
         "@base-ui/react": "^1.10.0",
