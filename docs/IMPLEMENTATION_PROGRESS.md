@@ -35,3 +35,46 @@ running dev server: `/trips` and `/settings` redirect to `/login` without a sess
 - shadcn/ui, Playwright config and a CSRF review remain.
 - The Neon project password was printed in a terminal session during creation; rotate the `neondb_owner`
   password before production use.
+---
+
+## Phases 2-4: Trips, participants, collections, expenses - complete
+
+**Created**
+- Finance core (pure, no I/O): `src/lib/finance/{money,ledger,format}.ts`. `computeLedger()` is the only place
+  money is added up; every page reads it through `loadLedger()` in `src/lib/services/core.ts`.
+- Services (ownership check + DB transaction + audit log each): `src/lib/services/{trips,participants,collections,expenses}.ts`.
+- Server actions + forms + pages for trips (list/new/overview/settings+status), participants (list/detail),
+  collections (record/reverse/filter), expenses (add/edit/refund/reverse/filter, categories).
+- shadcn/ui (base-nova style, Base UI primitives) plus a native `<select>` wrapper.
+- Tests: `tests/unit/ledger.test.ts`, `tests/integration/finance.test.ts` (real dev DB), `tests/e2e/money-flow.spec.ts`.
+
+**Behaviour worth knowing**
+- Overpayments, group-fund expenses above available cash, contribution changes and roster changes
+  (after money has moved) return a confirmation panel with a before/after preview; nothing is saved until confirmed.
+- Every create takes an idempotency key (unique per trip); retries and concurrent duplicates return the original row.
+- Refunds are their own `FinancialAdjustment` rows, capped at the remaining refundable amount, in one transaction.
+- Reversals keep the row, record a reason and drop it from totals. A reversed expense also drops its refunds.
+- Participants with confirmed money cannot be deactivated. COMPLETED/ARCHIVED trips reject all financial writes.
+- Dates: entered wall-clock is stored as UTC and displayed as UTC (no timezone shifts between devices).
+- Receipt "attachment" is an optional receipt link (URL), not a file upload; file storage is not in the stack.
+
+**Verified (actually run)**: `tsc` clean, `eslint` clean, `prisma validate` OK, `next build` OK,
+Vitest 45/45 (21 ledger/money unit tests incl. the spec's four-person example; integration tests for
+partial/over/duplicate/concurrent payments, reversals, personal credit, refunds, locks, roster changes,
+cross-organizer access, audit logs), Playwright 6/6 on desktop and mobile viewports (installed Chrome).
+Manual browser pass (Chrome): login, trip creation with validation, 4 participants, partial/over payments and
+reversal with reason, filters, personal and group expenses, over-refund refusal, refund, expense edit with history,
+contribution-change preview, 404s for unknown ids, no horizontal overflow at 390px on any page.
+The spec example reproduces in the UI: +15,000 / 0 / +5,000 / 0 with group cash 20,000, "Balanced".
+
+**Bugs found by testing and fixed**: `<select>` lost its value after a server round-trip (broke "Record anyway");
+refund form labels pointed at the wrong input; Windows blocks port 3200 (e2e uses 3100).
+
+**Known gaps / next**
+- Dashboard is a numbers-only overview; charts and recent activity are Phase 5. Settlement engine, transfers
+  and finalization are Phase 6; reports/exports and deployment are Phase 7.
+- The locked-trip UI was verified by integration tests, not in the browser. Cross-organizer access is covered
+  by integration tests; the browser only checked unknown ids. CSRF review still pending (Server Actions provide
+  Origin checks by default).
+- `sslmode=require` warning from `pg`: set `sslmode=verify-full` in the Neon URLs.
+- E2E needs `E2E_EMAIL`/`E2E_PASSWORD` for a dev organizer and leaves its test trips in the dev database.
