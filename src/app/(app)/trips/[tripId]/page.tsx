@@ -64,6 +64,12 @@ export default async function TripDashboardPage({ params }: { params: Promise<{ 
 
   return (
     <div className="space-y-6">
+      <div className="flex flex-wrap items-center justify-end gap-2 text-sm" data-testid="report-links">
+        <span className="text-muted-foreground">Download report:</span>
+        {(["pdf", "xlsx", "csv"] as const).map((f) => (
+          <a key={f} href={`/api/trips/${tripId}/report?format=${f}`} className="rounded-md border px-2.5 py-1 font-medium uppercase hover:bg-slate-50">{f}</a>
+        ))}
+      </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat testId="stat-budget" label="Planned budget" value={m(trip.estimatedBudget)} />
         <Stat testId="stat-expected" label="Expected collection" value={m(ledger.expectedCollection)} />

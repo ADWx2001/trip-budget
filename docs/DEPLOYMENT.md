@@ -23,4 +23,13 @@ Prisma 7 no longer reads URLs from `schema.prisma`; the CLI takes `DIRECT_URL` f
    (run from a trusted machine with that database's `DIRECT_URL`).
 9. **Deploy** production, then sign in and open `/trips` to confirm database connectivity.
 
-Status: not yet deployed (Phase 7).
+## Production checklist
+- Add `sslmode=verify-full` (instead of `require`) to both Neon URLs to silence the pg warning and keep today's strict behaviour.
+- Apply migrations to the production (`main`) and `preview` Neon branches with `npm run db:deploy` using that branch's `DIRECT_URL`.
+  Today only the `dev` branch has the schema.
+- Vercel: set `DATABASE_URL` and `DIRECT_URL` for Production and Preview separately. No other variables are needed by the web app.
+- Reports (`/api/trips/:id/report?format=pdf|xlsx|csv`) run on the Node.js runtime and need no extra configuration.
+- Rotate any database password that was ever printed in logs or chat before going live.
+- After deploy: sign in, create a trip, add a participant and a payment, download a report, confirm the dashboard reconciles.
+
+Status: deployment steps are prepared and verified locally (`next build` passes); the Vercel project has not been created or deployed yet.

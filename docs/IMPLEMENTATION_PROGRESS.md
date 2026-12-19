@@ -104,3 +104,15 @@ figures 36,000 / 24,000) -> recorded a 6,000 payment (pot 18,000, 25%, Nimal SET
 
 **Known gaps**: Playwright scenarios for settlement are not written yet (covered by integration tests + manual browser pass); settlement payments
 are not yet shown on the participant detail page; main/preview Neon branches still need the migration at deploy time.
+
+## Phase 7 - Reports, README, deployment prep (done, deployment itself pending)
+- One format-neutral report model (`src/lib/reports/model.ts`, `build.ts`) rendered to CSV, XLSX (exceljs) and PDF (pdf-lib), served by
+  `GET /api/trips/[tripId]/report?format=pdf|xlsx|csv` (401 signed out, 404 for other organizers' trips, 400 bad format, `no-store`).
+  Sections: summary, participants, expenses by category, contributions, expenses, settlement (final snapshot + payments, or live preview).
+- Text cells are neutralised against spreadsheet formula injection; money cells stay exact decimal strings (numeric cells in XLSX).
+- PDF uses the standard Helvetica font, so characters outside Latin-1 (e.g. Sinhala) print as "?"; CSV and XLSX keep them.
+- Dashboard has download links. README rewritten; DEPLOYMENT.md has a production checklist.
+
+**Verified**: unit tests for CSV escaping, injection guard, XLSX numeric cells, PDF validity and pagination; in the browser all three formats
+return 200 with correct types, CSV figures match the dashboard, bad format 400, unknown trip 404, unauthenticated 401.
+**Not done**: Vercel project creation and production deploy; migration of Neon `main`/`preview` branches (both need your go-ahead).

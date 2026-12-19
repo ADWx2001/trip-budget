@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# TripFund
 
-## Getting Started
+A single-organizer trip budget app: collect contributions, record shared and personal expenses, and settle
+up exactly. Money is exact (`Decimal`, NUMERIC(14,2)); one ledger function is the single source of truth, and
+the app checks that the sum of participant balances equals group cash.
 
-First, run the development server:
+Stack: Next.js (App Router) + TypeScript strict, Tailwind + shadcn/ui, Prisma 7 + Neon Postgres, Recharts,
+exceljs / pdf-lib for reports, Vitest + Playwright.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+## Features
+Trips and participants, contribution tracking (partial/over payments, reversals), group and personal
+expenses with refunds and corrections, dashboard with charts, settlement (preview, finalize, payments,
+reopen), PDF / XLSX / CSV reports, audit log on every write.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Run locally
+1. `npm install` (also generates the Prisma client)
+2. Copy `.env.example` to `.env` and fill the Neon **dev branch** strings (`DATABASE_URL` pooled, `DIRECT_URL` direct)
+3. `npm run db:migrate`
+4. Create the organizer: set `ORGANIZER_EMAIL`, `ORGANIZER_NAME`, `ORGANIZER_PASSWORD` in `.env`, then `npm run organizer:create`
+5. `npm run dev`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Scripts
+`dev`, `build`, `lint`, `typecheck`, `test` (unit + integration; integration tests use the dev database and clean up after themselves),
+`test:e2e` (Playwright; needs `E2E_EMAIL` / `E2E_PASSWORD`), `db:migrate`, `db:deploy`, `organizer:create`.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Docs
+- [`docs/ACCOUNTING_RULES.md`](docs/ACCOUNTING_RULES.md) - every money rule
+- [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) - Neon + Vercel + GitHub
+- [`docs/IMPLEMENTATION_PROGRESS.md`](docs/IMPLEMENTATION_PROGRESS.md) - phase reports and known gaps
 
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Security notes
+Passwords are scrypt-hashed, sessions are opaque database sessions in an HTTP-only cookie, login is rate limited,
+every query is scoped to the signed-in organizer, and report downloads re-check ownership. Receipts are optional
+links, not uploaded files. Never commit `.env`.
